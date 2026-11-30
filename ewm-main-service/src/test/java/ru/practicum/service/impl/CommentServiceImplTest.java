@@ -201,25 +201,25 @@ class CommentServiceImplTest {
         Long commentId = 100L;
         UpdateCommentDto dto = new UpdateCommentDto("Обновлённый текст");
 
-        Comment comment = createComment(commentId, "Старый текст", userId);
+        User author = new User(userId, "Автор", "author@test.com");
+        Event event = createEvent(1L, State.PUBLISHED);
+        Comment comment = createComment(commentId, "Старый текст", author, event);
 
-        when(commentRepository.findByIdAndAuthorId(commentId, userId))
-                .thenReturn(Optional.of(comment));
+        when(commentRepository.findByIdWithAuthor(commentId)).thenReturn(Optional.of(comment));
         when(commentRepository.save(any(Comment.class))).thenReturn(comment);
 
         CommentDto result = commentService.updateComment(userId, commentId, dto);
 
         assertNotNull(result);
         assertEquals("Обновлённый текст", result.getText());
-        assertNotNull(result.getUpdatedOn()); // Должна быть установлена дата обновления
+        assertNotNull(result.getUpdatedOn());
         assertEquals("Обновлённый текст", comment.getText());
         verify(commentRepository).save(comment);
     }
 
     @Test
     void updateComment_shouldThrowNotFound_whenCommentDoesNotExist() {
-        when(commentRepository.findByIdAndAuthorId(999L, 1L)).thenReturn(Optional.empty());
-        when(commentRepository.existsById(999L)).thenReturn(false);
+        when(commentRepository.findByIdWithAuthor(999L)).thenReturn(Optional.empty());
 
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> commentService.updateComment(1L, 999L, new UpdateCommentDto("Текст")));
@@ -234,9 +234,11 @@ class CommentServiceImplTest {
         Long otherUserId = 2L;
         Long commentId = 100L;
 
-        when(commentRepository.findByIdAndAuthorId(commentId, otherUserId))
-                .thenReturn(Optional.empty());
-        when(commentRepository.existsById(commentId)).thenReturn(true);
+        User realAuthor = new User(realAuthorId, "Настоящий автор", "real@test.com");
+        Event event = createEvent(1L, State.PUBLISHED);
+        Comment comment = createComment(commentId, "Текст", realAuthor, event);
+
+        when(commentRepository.findByIdWithAuthor(commentId)).thenReturn(Optional.of(comment));
 
         ConflictException exception = assertThrows(ConflictException.class,
                 () -> commentService.updateComment(otherUserId, commentId,
@@ -250,10 +252,11 @@ class CommentServiceImplTest {
     void deleteComment_shouldDelete_whenAuthor() {
         Long userId = 1L;
         Long commentId = 100L;
-        Comment comment = createComment(commentId, "Текст", userId);
+        User author = new User(userId, "Автор", "author@test.com");
+        Event event = createEvent(1L, State.PUBLISHED);
+        Comment comment = createComment(commentId, "Текст", author, event);
 
-        when(commentRepository.findByIdAndAuthorId(commentId, userId))
-                .thenReturn(Optional.of(comment));
+        when(commentRepository.findByIdWithAuthor(commentId)).thenReturn(Optional.of(comment));
 
         commentService.deleteComment(userId, commentId);
 
@@ -262,8 +265,7 @@ class CommentServiceImplTest {
 
     @Test
     void deleteComment_shouldThrowNotFound_whenCommentDoesNotExist() {
-        when(commentRepository.findByIdAndAuthorId(999L, 1L)).thenReturn(Optional.empty());
-        when(commentRepository.existsById(999L)).thenReturn(false);
+        when(commentRepository.findByIdWithAuthor(999L)).thenReturn(Optional.empty());
 
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> commentService.deleteComment(1L, 999L));
@@ -276,10 +278,13 @@ class CommentServiceImplTest {
     void deleteComment_shouldThrowConflict_whenNotAuthor() {
         Long commentId = 100L;
         Long otherUserId = 2L;
+        Long realAuthorId = 1L;
 
-        when(commentRepository.findByIdAndAuthorId(commentId, otherUserId))
-                .thenReturn(Optional.empty());
-        when(commentRepository.existsById(commentId)).thenReturn(true);
+        User realAuthor = new User(realAuthorId, "Настоящий автор", "real@test.com");
+        Event event = createEvent(1L, State.PUBLISHED);
+        Comment comment = createComment(commentId, "Текст", realAuthor, event);
+
+        when(commentRepository.findByIdWithAuthor(commentId)).thenReturn(Optional.of(comment));
 
         ConflictException exception = assertThrows(ConflictException.class,
                 () -> commentService.deleteComment(otherUserId, commentId));
@@ -303,11 +308,9 @@ class CommentServiceImplTest {
     }
 
     /**
-     * Создаёт тестовый комментарий.
+     * Создаёт тестовый комментарий с указанным автором и событием.
      */
-    private Comment createComment(Long id, String text, Long authorId) {
-        User author = new User(authorId, "Автор", "author@test.com");
-        Event event = createEvent(1L, State.PUBLISHED);
+    private Comment createComment(Long id, String text, User author, Event event) {
 
         Comment comment = new Comment();
         comment.setId(id);

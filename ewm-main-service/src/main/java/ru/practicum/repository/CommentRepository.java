@@ -29,10 +29,15 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     List<Comment> findAllByEventId(@Param("eventId") Long eventId);
 
     /**
-     * Поиск комментария по ID и ID автора (для проверки прав доступа).
+     * Поиск комментария по его идентификатору с одновременной инициализацией
+     * связи с автором (JOIN FETCH).
+     * <p>
+     * Использование этого метода предотвращает проблему N+1 запросов и
+     * LazyInitializationException при последующем обращении к полю author
+     * полученной сущности вне транзакции или при проверке прав доступа.
      */
-    @Query("SELECT c FROM Comment c WHERE c.id = :id AND c.author.id = :authorId")
-    Optional<Comment> findByIdAndAuthorId(@Param("id") Long id, @Param("authorId") Long authorId);
+    @Query("SELECT c FROM Comment c JOIN FETCH c.author WHERE c.id = :id")
+    Optional<Comment> findByIdWithAuthor(@Param("id") Long id);
 
     /**
      * Проверка существования комментариев к событию.

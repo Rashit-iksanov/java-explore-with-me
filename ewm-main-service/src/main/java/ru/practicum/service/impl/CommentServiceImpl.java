@@ -65,7 +65,7 @@ public class CommentServiceImpl implements CommentService {
         }
 
         int safeFrom = (from != null && from >= 0) ? from : 0;
-        int safeSize = (size != null && size > 0) ? size : 10;
+        int safeSize = (size != null && size > 0) ? Math.min(size, 100) : 10;
 
         Pageable pageable = PageRequest.of(safeFrom / safeSize, safeSize);
         List<Comment> comments = commentRepository.findByEventId(eventId, pageable);
@@ -78,13 +78,12 @@ public class CommentServiceImpl implements CommentService {
     @Override
     @Transactional
     public CommentDto updateComment(Long userId, Long commentId, UpdateCommentDto dto) {
-        Comment comment = commentRepository.findByIdAndAuthorId(commentId, userId)
-                .orElseThrow(() -> {
-                    if (!commentRepository.existsById(commentId)) {
-                        return new NotFoundException("Comment with id=" + commentId + " was not found");
-                    }
-                    return new ConflictException("Only the author can update this comment");
-                });
+        Comment comment = commentRepository.findByIdWithAuthor(commentId)
+                .orElseThrow(() -> new NotFoundException("Comment with id=" + commentId + " was not found"));
+
+        if (!comment.getAuthor().getId().equals(userId)) {
+            throw new ConflictException("Only the author can update this comment");
+        }
 
         comment.setText(dto.getText());
         comment.setUpdatedOn(LocalDateTime.now());
@@ -97,13 +96,12 @@ public class CommentServiceImpl implements CommentService {
     @Override
     @Transactional
     public void deleteComment(Long userId, Long commentId) {
-        Comment comment = commentRepository.findByIdAndAuthorId(commentId, userId)
-                .orElseThrow(() -> {
-                    if (!commentRepository.existsById(commentId)) {
-                        return new NotFoundException("Comment with id=" + commentId + " was not found");
-                    }
-                    return new ConflictException("Only the author can delete this comment");
-                });
+        Comment comment = commentRepository.findByIdWithAuthor(commentId)
+                .orElseThrow(() -> new NotFoundException("Comment with id=" + commentId + " was not found"));
+
+        if (!comment.getAuthor().getId().equals(userId)) {
+            throw new ConflictException("Only the author can delete this comment");
+        }
 
         commentRepository.delete(comment);
         log.info("Comment id={} deleted by user id={}", commentId, userId);
